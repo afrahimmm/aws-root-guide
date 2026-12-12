@@ -31,6 +31,8 @@ BOLD_MAGENTA='\033[1;35m'
 
 APP_VERSION="2.1"
 REPO_SLUG="afrahimmm/aws-root-guide"
+CREDITS_GITHUB="afrahimmm"
+CREDITS_DISCORD="rdxhere.exe"
 
 # Resolve the running commit: use the local checkout if present,
 # otherwise ask GitHub what main currently points at. Falls back to
@@ -44,7 +46,9 @@ resolve_commit() {
     fi
 
     if [ -z "${hash:-}" ] && command -v curl >/dev/null 2>&1; then
-        hash=$(curl -fsS --max-time 2 \
+        local -a curl_cmd=(curl)
+        command -v timeout >/dev/null 2>&1 && curl_cmd=(timeout 3 curl)
+        hash=$("${curl_cmd[@]}" -fsS --connect-timeout 2 --max-time 3 \
             -H 'Accept: application/vnd.github+json' \
             "https://api.github.com/repos/$REPO_SLUG/commits/main" 2>/dev/null \
             | awk -F'"' '/"sha":/ {print substr($4, 1, 7); exit}')
@@ -83,9 +87,10 @@ separator() {
     echo -e "${NC}"
 }
 
-# Small version tag shown at the top of every screen
+# Version + credits shown at the top of every screen
 ver_line() {
     echo -e "  ${GRAY}v${APP_VERSION}  ${DIM}·${NC} ${GRAY}commit ${APP_COMMIT}${NC}"
+    echo -e "  ${DIM}Credits:${NC} ${GRAY}GitHub: ${CREDITS_GITHUB}${NC} ${DIM}·${NC} ${GRAY}Discord: ${CREDITS_DISCORD}${NC}"
 }
 
 pause_screen() {
@@ -504,6 +509,14 @@ change_password() {
 
     if ! id "$TARGET_USER" >/dev/null 2>&1; then
         error "User '$TARGET_USER' does not exist."
+        return 1
+    fi
+
+    echo
+    safe_read "$(echo -e "  ${BOLD_YELLOW}Really change the password for '${TARGET_USER}'? [y/N]:${NC} ")" CONFIRM_PASS
+
+    if [[ ! "$CONFIRM_PASS" =~ ^[Yy]$ ]]; then
+        info "Password change cancelled."
         return 1
     fi
 

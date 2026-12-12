@@ -14,7 +14,7 @@ The AWS VPS Setup Panel will launch automatically.
 
 - Enable ROOT SSH login
 - Enable SSH password authentication
-- Change ROOT (or any user) password — only offered when password login is enabled
+- Change ROOT (or any user) password — only offered when password login is enabled, with a one-time confirmation prompt
 - Change VPS hostname
 - Automatically update `/etc/hostname`
 - Automatically update `/etc/hosts`
@@ -28,7 +28,7 @@ The AWS VPS Setup Panel will launch automatically.
 - Typewriter startup animation
 - Interactive TTY input handling
 - AWS cloud-init SSH configuration handling
-- Version line with the running commit on every screen
+- Version + credits line (commit hash, GitHub, Discord) on every screen
 
 ## 📋 Menu
 
@@ -162,6 +162,13 @@ Before submitting a pull request:
 5. Avoid changes that can lock users out of SSH.
 
 
-AWS VPS Setup Panel v2
+## 🙏 Credits
+
+- **GitHub:** [afrahimmm](https://github.com/afrahimmm)
+- **Discord:** `rdxhere.exe`
+
+The version line on every screen shows the running commit alongside these handles.
+
+AWS VPS Setup Panel v2.1
 
 Simple. Interactive. VPS-ready.
