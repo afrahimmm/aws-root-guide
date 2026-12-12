@@ -31,6 +31,7 @@ The AWS VPS Setup Panel will launch automatically.
 - Version + credits line (commit hash, GitHub, Discord) on every screen
 - Promo banner for the Legato Music Bot (`https://invite.legatohq.in`)
 - Ctrl+C exits gracefully, exactly like menu option 0
+- Utils menu with a Node.js installer (NodeSource, top 5 major versions)
 
 ## 📋 Menu
 
@@ -39,7 +40,21 @@ The AWS VPS Setup Panel will launch automatically.
     3) ROOT Login + HOSTNAME
     4) Show Status
     5) Change Password        (only when password login is enabled)
+    6) Utils
     0) Exit
+
+## 🧰 Utils
+
+Menu option 6 opens a utilities submenu:
+
+    1) Install Node.js + npm
+    0) Back
+
+The Node.js installer fetches the five newest major versions from
+`nodejs.org` (falling back to a built-in list when offline), lets you
+pick one, asks for confirmation, then runs the matching NodeSource
+setup script (`setup_<major>.x`) and installs `nodejs` with
+`apt-get`, `dnf`, or `yum`. npm ships with Node.js.
 
 ## 🖥️ Requirements
 

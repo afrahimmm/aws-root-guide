@@ -723,6 +723,172 @@ show_status() {
     echo
 }
 
+# ---------- UTILS ----------
+
+# Five newest Node.js major versions, with an offline fallback
+get_node_majors() {
+    local versions
+    versions=$(curl -fsSL --connect-timeout 5 --max-time 10 https://nodejs.org/dist/index.json 2>/dev/null \
+        | grep -o '"version":"v[0-9]*' \
+        | sed 's/"version":"v//' \
+        | awk '!seen[$1]++' \
+        | head -5)
+
+    if [ -z "$versions" ]; then
+        versions=$(printf '24\n22\n20\n18\n16')
+    fi
+
+    printf '%s\n' "$versions"
+}
+
+install_nodejs() {
+    local versions=()
+    local v choice major setup_url setup_file
+
+    clear
+    box_top
+    box_line "UTILS / NODE.JS"
+    box_bottom
+    ver_line
+    echo
+
+    if ! command -v curl >/dev/null 2>&1; then
+        error "curl is required to install Node.js."
+        return 1
+    fi
+
+    if command -v node >/dev/null 2>&1; then
+        info "Installed: node $(node -v 2>/dev/null), npm $(npm -v 2>/dev/null || echo '?')"
+        echo
+    fi
+
+    step "Fetching available Node.js versions..."
+    sleep 0.3
+
+    while IFS= read -r v; do
+        [ -n "$v" ] && versions+=("$v")
+    done <<< "$(get_node_majors)"
+
+    if [ "${#versions[@]}" -eq 0 ]; then
+        error "Could not determine available Node.js versions."
+        return 1
+    fi
+
+    echo
+    for v in "${!versions[@]}"; do
+        echo -e "  ${BOLD_CYAN}$((v + 1))${NC}) Node.js ${versions[$v]}.x"
+    done
+    echo -e "  ${BOLD_RED}0${NC}) Back"
+    echo
+
+    safe_read "$(echo -e "  ${YELLOW}Select a Node.js version [0-${#versions[@]}]:${NC} ")" choice
+
+    if ! [[ "$choice" =~ ^[0-9]+$ ]]; then
+        error "Invalid option."
+        return 1
+    fi
+
+    if [ "$choice" -eq 0 ]; then
+        return 0
+    fi
+
+    if [ "$choice" -lt 1 ] || [ "$choice" -gt "${#versions[@]}" ]; then
+        error "Invalid option."
+        return 1
+    fi
+
+    major="${versions[$((choice - 1))]}"
+    echo
+    info "Selected Node.js ${major}.x"
+
+    safe_read "$(echo -e "  ${BOLD_YELLOW}Install Node.js ${major}.x and npm now? [y/N]:${NC} ")" CONFIRM_INSTALL
+
+    if [[ ! "$CONFIRM_INSTALL" =~ ^[Yy]$ ]]; then
+        info "Installation cancelled."
+        return 1
+    fi
+
+    setup_url="https://deb.nodesource.com/setup_${major}.x"
+    setup_file="/tmp/nodesource_setup_${major}.sh"
+
+    echo
+    step "Downloading NodeSource setup for ${major}.x..."
+
+    if ! curl -fsSL --connect-timeout 5 --max-time 30 "$setup_url" -o "$setup_file"; then
+        error "Failed to download the NodeSource setup script."
+        rm -f "$setup_file"
+        return 1
+    fi
+
+    success "Downloaded NodeSource setup script."
+
+    step "Running NodeSource setup..."
+    if ! bash "$setup_file"; then
+        error "NodeSource setup failed."
+        return 1
+    fi
+
+    step "Installing nodejs (includes npm)..."
+
+    if command -v apt-get >/dev/null 2>&1; then
+        DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y nodejs
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y nodejs
+    else
+        error "No supported package manager found (apt/dnf/yum)."
+        return 1
+    fi
+
+    echo
+
+    if command -v node >/dev/null 2>&1; then
+        success "Installed: node $(node -v), npm $(npm -v 2>/dev/null || echo '?')"
+    else
+        error "Installation finished but node was not found."
+        return 1
+    fi
+}
+
+utils_menu() {
+    local util_choice
+
+    while true; do
+
+        clear
+        box_top
+        box_line "UTILS"
+        box_bottom
+        ver_line
+        echo
+
+        echo -e "  ${BOLD_CYAN}1${NC}) Install Node.js + npm"
+        echo -e "  ${BOLD_RED}0${NC}) Back"
+        echo
+        separator
+        promo_line
+        echo
+
+        safe_read "$(echo -e "  ${YELLOW}Select an option [0-1]:${NC} ")" util_choice
+
+        case "$util_choice" in
+            1)
+                install_nodejs
+                pause_screen
+                ;;
+            0)
+                return 0
+                ;;
+            *)
+                error "Invalid option."
+                sleep 1
+                ;;
+        esac
+
+    done
+}
+
 # ---------- EXIT ----------
 
 # Shared exit flow: menu option 0 and Ctrl+C both land here
@@ -775,11 +941,10 @@ while true; do
 
     if [ "$PASSWORD_STATUS" = "yes" ]; then
         echo -e "  ${BOLD_CYAN}5${NC}) Change Password"
-        MAX_OPTION="5"
-    else
-        MAX_OPTION="4"
     fi
 
+    echo -e "  ${BOLD_CYAN}6${NC}) Utils"
+    MAX_OPTION="6"
     echo -e "  ${BOLD_RED}0${NC}) Exit"
     echo
     separator
@@ -816,6 +981,10 @@ while true; do
         5)
             change_password
             pause_screen
+            ;;
+
+        6)
+            utils_menu
             ;;
 
         0)
