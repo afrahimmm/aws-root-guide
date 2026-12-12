@@ -98,10 +98,31 @@ Supported hostname characters include:
 
 The status screen displays:
 
-- Current hostname
+**System**
+- Hostname
+- OS release and kernel version
+- Uptime and load average (with core count)
+
+**Resources**
+- Memory usage
+- Root filesystem usage
+
+**Network**
+- Private IP
+- Public IP
+
+**SSH**
+- SSH port
 - ROOT SSH login status
 - Password authentication status
+- Presence of the `99-root-login.conf` override
+- `sshd -t` configuration check
 - SSH service status
+- Failed password attempts in the last 24 hours
+- Whether the SSH port is actually listening
+
+**Sessions**
+- Number of logged-in sessions and their users
 
 ## 🛡️ Interactive Terminal Protection
 

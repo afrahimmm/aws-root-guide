@@ -445,6 +445,47 @@ change_hostname() {
 
 # ---------- STATUS ----------
 
+# Memory used / total, e.g. "512 MB / 2048 MB (25%)"
+mem_usage() {
+    if command -v free >/dev/null 2>&1; then
+        free -m | awk '/^Mem:/ { if ($2 > 0) printf "%d MB / %d MB (%.0f%%)", $3, $2, $3*100/$2; else print "unknown" }'
+    else
+        awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2} END { if (t > 0) printf "%d MB / %d MB (%.0f%%)", (t-a)/1024, t/1024, (t-a)*100/t; else print "unknown" }' /proc/meminfo 2>/dev/null
+    fi
+}
+
+# Root filesystem usage, e.g. "12G / 40G (32%)"
+disk_usage() {
+    df -h / 2>/dev/null | awk 'NR==2 { printf "%s / %s (%s)", $3, $2, $5 }'
+}
+
+# Public IP with a short timeout, falls back to a second provider
+public_ip() {
+    local ip
+    ip=$(curl -fsS --max-time 3 https://checkip.amazonaws.com 2>/dev/null | tr -d '[:space:]')
+    if [ -z "$ip" ]; then
+        ip=$(curl -fsS --max-time 3 https://ifconfig.me 2>/dev/null | tr -d '[:space:]')
+    fi
+    printf '%s' "${ip:-unavailable}"
+}
+
+# Failed SSH password attempts in the last 24 hours
+failed_logins_24h() {
+    local count
+    if command -v journalctl >/dev/null 2>&1; then
+        count=$(journalctl -u ssh --since "24 hours ago" 2>/dev/null | grep -ci "failed password")
+        if [ -n "$count" ]; then
+            printf '%s' "$count"
+            return
+        fi
+    fi
+    if [ -r /var/log/btmp ]; then
+        lastb 2>/dev/null | sed '/^$/d' | wc -l | tr -d ' '
+    else
+        printf 'unknown'
+    fi
+}
+
 show_status() {
 
     clear
@@ -457,14 +498,51 @@ show_status() {
     sleep 0.3
     echo
 
-    echo -e "  ${BOLD_MAGENTA}Hostname${NC}"
-    echo -e "    $(hostname)"
+    # --- SYSTEM ---
+    echo -e "  ${BOLD_MAGENTA}System${NC}"
+    info "Hostname:   ${BOLD}$(hostname)${NC}"
+
+    if [ -r /etc/os-release ]; then
+        OS_PRETTY=$(awk -F= '$1=="PRETTY_NAME" {gsub(/^"|"$/, "", $2); print $2; exit}' /etc/os-release)
+        info "OS:         ${OS_PRETTY:-unknown}"
+    fi
+
+    info "Kernel:     $(uname -r)"
+
+    UPTIME_STR=$(uptime -p 2>/dev/null)
+    if [ -n "$UPTIME_STR" ]; then
+        info "Uptime:     ${UPTIME_STR#up }"
+    fi
+
+    if [ -r /proc/loadavg ]; then
+        read -r LOAD_1 LOAD_5 LOAD_15 _ < /proc/loadavg
+        info "Load avg:   $LOAD_1, $LOAD_5, $LOAD_15  ($(nproc 2>/dev/null || echo '?') cores)"
+    fi
+
     echo
 
+    # --- RESOURCES ---
+    echo -e "  ${BOLD_MAGENTA}Resources${NC}"
+    info "Memory:     $(mem_usage)"
+    info "Disk (/):   $(disk_usage)"
+    echo
+
+    # --- NETWORK ---
+    echo -e "  ${BOLD_MAGENTA}Network${NC}"
+    PRIVATE_IP=$(hostname -I 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i ~ /^[0-9]+\./) {print $i; exit}}')
+    [ -z "$PRIVATE_IP" ] && PRIVATE_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
+    [ -z "$PRIVATE_IP" ] && PRIVATE_IP=$(hostname -i 2>/dev/null | awk '{print $1}')
+    info "Private IP: ${PRIVATE_IP:-unknown}"
+    info "Public IP:  $(public_ip)"
+    echo
+
+    # --- SSH ---
     ROOT_STATUS=$(sshd -T 2>/dev/null | awk '$1=="permitrootlogin" {print $2}')
     PASSWORD_STATUS=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication" {print $2}')
+    SSH_PORT=$(sshd -T 2>/dev/null | awk '$1=="port" {print $2; exit}')
 
     echo -e "  ${BOLD_MAGENTA}SSH${NC}"
+    info "Port:       ${SSH_PORT:-unknown}"
 
     if [ "$ROOT_STATUS" = "yes" ]; then
         success "Root login: ENABLED"
@@ -475,15 +553,49 @@ show_status() {
     if [ "$PASSWORD_STATUS" = "yes" ]; then
         success "Password login: ENABLED"
     else
-        error "Password login: DISABLED"
+        success "Password login: DISABLED"
+    fi
+
+    if [ -f /etc/ssh/sshd_config.d/99-root-login.conf ]; then
+        info "Root override: 99-root-login.conf present"
+    fi
+
+    if sshd -t 2>/dev/null; then
+        success "Config check: VALID"
+    else
+        error "Config check: INVALID"
+    fi
+
+    if systemctl is-active --quiet ssh 2>/dev/null || systemctl is-active --quiet sshd 2>/dev/null; then
+        success "SSH service: RUNNING"
+    else
+        error "SSH service: NOT RUNNING"
+    fi
+
+    FAILED=$(failed_logins_24h)
+    if [ "$FAILED" = "0" ]; then
+        success "Failed logins (24h): 0"
+    elif [ "$FAILED" = "unknown" ]; then
+        info "Failed logins (24h): unknown"
+    else
+        warning "Failed logins (24h): $FAILED"
+    fi
+
+    if [ -n "$SSH_PORT" ] && command -v ss >/dev/null 2>&1; then
+        SSH_LISTEN=$(ss -tlnH 2>/dev/null | awk -v port="$SSH_PORT" '{ n=split($4, a, ":"); if (a[n] == port) f=1 } END { print (f ? "yes" : "not detected") }')
+        info "Listening (SSH):    $SSH_LISTEN"
     fi
 
     echo
 
-    if systemctl is-active --quiet ssh; then
-        success "SSH service: RUNNING"
+    # --- SESSIONS ---
+    echo -e "  ${BOLD_MAGENTA}Sessions${NC}"
+    SESSION_COUNT=$(who 2>/dev/null | wc -l | tr -d ' ')
+    SESSION_USERS=$(who 2>/dev/null | awk '{print $1}' | sort -u | paste -sd, -)
+    if [ "$SESSION_COUNT" -gt 0 ]; then
+        info "Logged in:  $SESSION_COUNT session(s)${SESSION_USERS:+ ($SESSION_USERS)}"
     else
-        error "SSH service: NOT RUNNING"
+        info "Logged in:  0 sessions"
     fi
 
     echo
