@@ -27,6 +27,35 @@ BOLD_BLUE='\033[1;34m'
 BOLD_CYAN='\033[1;36m'
 BOLD_MAGENTA='\033[1;35m'
 
+# ---------- VERSION ----------
+
+APP_VERSION="2.1"
+REPO_SLUG="afrahimmm/aws-root-guide"
+
+# Resolve the running commit: use the local checkout if present,
+# otherwise ask GitHub what main currently points at. Falls back to
+# "unknown" when offline or rate-limited.
+resolve_commit() {
+    local dir hash
+
+    dir=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)
+    if [ -n "$dir" ] && [ -d "$dir/.git" ] && command -v git >/dev/null 2>&1; then
+        hash=$(git -C "$dir" rev-parse --short=7 HEAD 2>/dev/null)
+    fi
+
+    if [ -z "${hash:-}" ] && command -v curl >/dev/null 2>&1; then
+        hash=$(curl -fsS --max-time 2 \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$REPO_SLUG/commits/main" 2>/dev/null \
+            | awk -F'"' '/"sha":/ {print substr($4, 1, 7); exit}')
+    fi
+
+    printf '%s' "${hash:-unknown}"
+}
+
+APP_COMMIT=$(resolve_commit)
+
+
 # ---------- LOW-LEVEL HELPERS ----------
 
 success() {
@@ -52,6 +81,11 @@ step() {
 separator() {
     printf "${GRAY}%.0s-" {1..44}
     echo -e "${NC}"
+}
+
+# Small version tag shown at the top of every screen
+ver_line() {
+    echo -e "  ${GRAY}v${APP_VERSION}  ${DIM}·${NC} ${GRAY}commit ${APP_COMMIT}${NC}"
 }
 
 pause_screen() {
@@ -181,7 +215,8 @@ splash_screen() {
   |___|____|  |___/ |_| |_/_|/_/ |_/___|
 EOF
     echo -e "${NC}"
-    typewriter "        AWS VPS SETUP PANEL  //  v2" 0.008
+    typewriter "        AWS VPS SETUP PANEL  //  v${APP_VERSION}" 0.008
+    ver_line
     echo
     progress_bar 5 \
         "Checking environment" \
@@ -213,6 +248,7 @@ enable_root() {
     box_top
     box_line "ROOT LOGIN CONFIGURATION"
     box_bottom
+    ver_line
     echo
 
     step "Reading current SSH configuration..."
@@ -373,6 +409,7 @@ change_hostname() {
     box_top
     box_line "HOSTNAME CONFIGURATION"
     box_bottom
+    ver_line
     echo
 
     CURRENT_HOSTNAME=$(hostname)
@@ -443,6 +480,45 @@ change_hostname() {
     info "New hostname: ${BOLD_CYAN}$(hostname)${NC}"
 }
 
+# ---------- PASSWORD ----------
+
+change_password() {
+
+    clear
+    box_top
+    box_line "CHANGE PASSWORD"
+    box_bottom
+    ver_line
+    echo
+
+    PASSWORD_LOGIN=$(sshd -T 2>/dev/null | awk '$1=="passwordauthentication" {print $2}')
+
+    if [ "$PASSWORD_LOGIN" != "yes" ]; then
+        error "Password authentication is disabled."
+        info "Enable ROOT login first (option 1)."
+        return 1
+    fi
+
+    safe_read "$(echo -e "  ${YELLOW}User to change [root]:${NC} ")" TARGET_USER
+    TARGET_USER="${TARGET_USER:-root}"
+
+    if ! id "$TARGET_USER" >/dev/null 2>&1; then
+        error "User '$TARGET_USER' does not exist."
+        return 1
+    fi
+
+    echo
+    info "Changing password for ${BOLD}$TARGET_USER${NC}"
+    echo
+
+    if passwd "$TARGET_USER"; then
+        success "Password for '$TARGET_USER' updated."
+    else
+        error "Password change failed."
+        return 1
+    fi
+}
+
 # ---------- STATUS ----------
 
 # Memory used / total, e.g. "512 MB / 2048 MB (25%)"
@@ -492,6 +568,7 @@ show_status() {
     box_top
     box_line "SYSTEM STATUS"
     box_bottom
+    ver_line
     echo
 
     step "Gathering status..."
@@ -612,6 +689,7 @@ while true; do
     box_top
     box_line "AWS VPS SETUP PANEL"
     box_bottom
+    ver_line
     echo
     echo -e "  ${DIM}Hostname:${NC} ${BOLD}$(hostname)${NC}"
     echo
@@ -632,12 +710,21 @@ while true; do
     echo -e "  ${BOLD_CYAN}2${NC}) Change HOSTNAME"
     echo -e "  ${BOLD_CYAN}3${NC}) ROOT Login + HOSTNAME"
     echo -e "  ${BOLD_CYAN}4${NC}) Show Status"
+
+    if [ "$PASSWORD_STATUS" = "yes" ]; then
+        echo -e "  ${BOLD_CYAN}5${NC}) Change Password"
+        MAX_OPTION="5"
+    else
+        MAX_OPTION="4"
+    fi
+
     echo -e "  ${BOLD_RED}0${NC}) Exit"
     echo
     separator
+    ver_line
     echo
 
-    safe_read "$(echo -e "  ${YELLOW}Select an option [0-4]:${NC} ")" OPTION
+    safe_read "$(echo -e "  ${YELLOW}Select an option [0-${MAX_OPTION}]:${NC} ")" OPTION
 
     case "$OPTION" in
 
@@ -663,11 +750,17 @@ while true; do
             pause_screen
             ;;
 
+        5)
+            change_password
+            pause_screen
+            ;;
+
         0)
             clear
             progress_bar 3 "Cleaning up" "Closing SSH checks" "Goodbye"
             echo
             success "Exiting AWS VPS Setup Panel."
+            ver_line
             echo
             exit 0
             ;;

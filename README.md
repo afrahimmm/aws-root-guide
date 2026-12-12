@@ -14,7 +14,7 @@ The AWS VPS Setup Panel will launch automatically.
 
 - Enable ROOT SSH login
 - Enable SSH password authentication
-- Change ROOT password
+- Change ROOT (or any user) password — only offered when password login is enabled
 - Change VPS hostname
 - Automatically update `/etc/hostname`
 - Automatically update `/etc/hosts`
@@ -28,6 +28,7 @@ The AWS VPS Setup Panel will launch automatically.
 - Typewriter startup animation
 - Interactive TTY input handling
 - AWS cloud-init SSH configuration handling
+- Version line with the running commit on every screen
 
 ## 📋 Menu
 
@@ -35,6 +36,7 @@ The AWS VPS Setup Panel will launch automatically.
     2) Change HOSTNAME
     3) ROOT Login + HOSTNAME
     4) Show Status
+    5) Change Password        (only when password login is enabled)
     0) Exit
 
 ## 🖥️ Requirements
