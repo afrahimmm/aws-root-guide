@@ -30,6 +30,7 @@ The AWS VPS Setup Panel will launch automatically.
 - AWS cloud-init SSH configuration handling
 - Version + credits line (commit hash, GitHub, Discord) on every screen
 - Promo banner for the Legato Music Bot (`https://invite.legatohq.in`)
+- Ctrl+C exits gracefully, exactly like menu option 0
 
 ## 📋 Menu
 

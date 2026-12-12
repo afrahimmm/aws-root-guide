@@ -723,6 +723,23 @@ show_status() {
     echo
 }
 
+# ---------- EXIT ----------
+
+# Shared exit flow: menu option 0 and Ctrl+C both land here
+exit_panel() {
+    trap - INT TERM
+    clear
+    progress_bar 3 "Cleaning up" "Closing SSH checks" "Goodbye"
+    echo
+    success "Exiting AWS VPS Setup Panel."
+    promo_banner
+    ver_line
+    echo
+    exit 0
+}
+
+trap 'exit_panel' INT TERM
+
 # ---------- MAIN MENU ----------
 
 splash_screen
@@ -802,14 +819,7 @@ while true; do
             ;;
 
         0)
-            clear
-            progress_bar 3 "Cleaning up" "Closing SSH checks" "Goodbye"
-            echo
-            success "Exiting AWS VPS Setup Panel."
-            promo_banner
-            ver_line
-            echo
-            exit 0
+            exit_panel
             ;;
 
         *)
