@@ -93,6 +93,37 @@ ver_line() {
     echo -e "  ${DIM}Credits:${NC} ${GRAY}GitHub: ${CREDITS_GITHUB}${NC} ${DIM}·${NC} ${GRAY}Discord: ${CREDITS_DISCORD}${NC}"
 }
 
+# ---------- PROMO ----------
+
+PROMO_NAME="Legato Music Bot"
+PROMO_URL="https://invite.legatohq.in"
+
+# One-line promo for the menu footer
+promo_line() {
+    echo -e "  ${MAGENTA}Promo:${NC} ${BOLD}${PROMO_NAME}${NC} ${DIM}·${NC} ${GRAY}${PROMO_URL}${NC}"
+}
+
+# Boxed promo banner shown when the panel exits
+promo_banner() {
+    local width=40
+    local text pad
+
+    echo
+    echo -e "  ${MAGENTA}+$(printf '%.0s-' {1..42})+${NC}"
+
+    for text in \
+        "Promo: ${PROMO_NAME}" \
+        "Beautiful music for your server" \
+        "${PROMO_URL}"; do
+
+        pad=$(( width - ${#text} ))
+        (( pad < 0 )) && pad=0
+        printf "  ${MAGENTA}|${NC} ${BOLD_CYAN}%s${NC}%*s ${MAGENTA}|${NC}\n" "$text" "$pad" ""
+    done
+
+    echo -e "  ${MAGENTA}+$(printf '%.0s-' {1..42})+${NC}"
+}
+
 pause_screen() {
     echo
     safe_read "$(echo -e "  ${DIM}Press ENTER to continue...${NC}")" _UNUSED
@@ -736,6 +767,7 @@ while true; do
     echo
     separator
     ver_line
+    promo_line
     echo
 
     safe_read "$(echo -e "  ${YELLOW}Select an option [0-${MAX_OPTION}]:${NC} ")" OPTION
@@ -774,6 +806,7 @@ while true; do
             progress_bar 3 "Cleaning up" "Closing SSH checks" "Goodbye"
             echo
             success "Exiting AWS VPS Setup Panel."
+            promo_banner
             ver_line
             echo
             exit 0
